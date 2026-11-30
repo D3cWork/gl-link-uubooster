@@ -1,0 +1,17 @@
+#!/bin/sh
+# Stand-in for the uugamebooster package's init script in the screen lab: starts the fake
+# plugin only while uugamebooster.config.enabled is 1, as the real one does.
+PIDF=/var/run/fake-uugamebooster.pid
+running() { [ -f $PIDF ] && kill -0 "$(cat $PIDF)" 2>/dev/null; }
+case "$1" in
+start)
+    running && exit 0
+    [ "$(uci -q get uugamebooster.config.enabled)" = 1 ] || exit 0
+    /usr/bin/uugamebooster /usr/share/uugamebooster/uu.conf </dev/null >/dev/null 2>&1 &
+    echo $! > $PIDF ;;
+stop)
+    running && kill "$(cat $PIDF)"
+    rm -f $PIDF ;;
+restart) "$0" stop; sleep 1; "$0" start ;;
+running) running ;;
+esac

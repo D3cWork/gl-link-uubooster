@@ -1,0 +1,15 @@
+{
+  "id": "app.gllink.uubooster",
+  "kind": "router",
+  "name": "UU Game Booster",
+  "version": "1.0.0",
+  "summary": "NetEase's UU plugin on or off, its version, and the game traffic it boosts.",
+  "symbol": "gamecontroller.fill",
+  "host_api": 1,
+  "exec": "uubooster",
+  "memory_mb": 8,
+  "permissions": {
+    "uci": ["uugamebooster"],
+    "services": ["uugamebooster"]
+  }
+}

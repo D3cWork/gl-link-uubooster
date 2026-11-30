@@ -1,0 +1,24 @@
+[package]
+name = "gl-link-uubooster"
+description = "GL-Link's UU Game Booster router extension: NetEase's UU plugin on or off, and the traffic it boosts, through gllinkd"
+version = "1.0.0"
+edition = "2021"
+rust-version = "1.86"
+license = "MIT"
+repository = "https://github.com/DecKirin/gl-link-uubooster"
+publish = false
+
+[[bin]]
+name = "uubooster"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+gllink-router-ext = { git = "https://github.com/DecKirin/gl-link-extensions", tag = "router-sdk-v0.1.0" }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

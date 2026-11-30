@@ -1,0 +1,13 @@
+#!/bin/sh
+# Stand-in for the UU plugin in the screen lab: a process named uugamebooster, started with its
+# uu.conf as the package's init script starts the real one, and a tun163 carrying a trickle
+# (a dummy interface where the VM has no tun).
+ip tuntap add dev tun163 mode tun 2>/dev/null || ip link add tun163 type dummy 2>/dev/null
+ip link set tun163 up 2>/dev/null
+ip addr add 172.31.163.1/24 dev tun163 2>/dev/null
+trap 'ip link del tun163 2>/dev/null; exit 0' TERM INT
+while :; do
+    # Traffic into the tunnel: packets to its subnet go out through tun163 (nothing answers).
+    ping -c 5 -i 0.2 -s 1200 -W 1 172.31.163.9 >/dev/null 2>&1
+    sleep 1
+done
