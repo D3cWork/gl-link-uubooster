@@ -13,7 +13,7 @@ dependencies = [
 [[package]]
 name = "gllink-router-ext"
 version = "0.1.0"
-source = "git+https://github.com/DecKirin/gl-link-extensions?tag=router-sdk-v0.1.0#9273227bae7f0e62afe3fbfba3644a4c8f2b229a"
+source = "git+https://github.com/D3cWork/gl-link-extensions?tag=router-sdk-v0.1.0#9273227bae7f0e62afe3fbfba3644a4c8f2b229a"
 dependencies = [
  "serde_json",
 ]
