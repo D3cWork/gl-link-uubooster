@@ -62,6 +62,11 @@ package's `enabled` is 0 (started by hand): it says it won't start again.
 **Not installed:** "UU Game Booster isn't installed on this router", no entities, and it looks
 again every minute.
 
+**Languages (1.1.0):** its names, confirmations, status line and refusals follow the app's
+language: English, Simplified and Traditional Chinese, Japanese, Spanish and French, from
+`locales/<lang>.json` (English text to translation). The status line is sent as `{"key",
+"args"}`, so "Running · v%@" is worded whole. Host API 2: it needs gllinkd 0.59.0 or later.
+
 **Permissions:** `uci = ["uugamebooster"]`, `services = ["uugamebooster"]`. No loopback port,
 nothing run as root. A router with only NetEase's installer gets nothing from either (no such
 config or service), and the extension says so instead of reaching for it.
