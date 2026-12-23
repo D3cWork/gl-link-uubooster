@@ -1,7 +1,7 @@
 [package]
 name = "gl-link-uubooster"
 description = "GL-Link's UU Game Booster router extension: NetEase's UU plugin on or off, and the traffic it boosts, through gllinkd"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.86"
 license = "MIT"

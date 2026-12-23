@@ -59,6 +59,12 @@ impl Install {
     }
 }
 
+/// Words for gllinkd to say in the viewer's language (host API 2): `key` is the English, a
+/// template with `%@` for each of `args`, translated in `locales/<lang>.json`.
+fn t<const N: usize>(key: &str, args: [Value; N]) -> Value {
+    json!({"key": key, "args": args.to_vec()})
+}
+
 /// The plugin as last read.
 #[derive(Default)]
 struct Uu {
@@ -76,7 +82,7 @@ struct Uu {
     /// plugin up (`Some(true)`) or gone (`Some(false)`), or (`None`) the job saying it's done.
     transition: Option<(String, Instant, Option<bool>)>,
     /// What a job said when it finished, shown for a while: "Restarted.", or why it failed.
-    note: Option<(String, Instant)>,
+    note: Option<(Value, Instant)>,
     declared: Vec<String>,
 }
 
@@ -88,7 +94,7 @@ impl Uu {
 
 /// What a slow job says when it's done.
 enum Done {
-    Note(String),
+    Note(Value),
 }
 
 fn main() {
@@ -344,30 +350,32 @@ fn publish(rpc: &Rpc, uu: &mut Uu) {
     rpc.notify("status", json!({"text": status_text(uu, install)}));
 }
 
-fn status_text(uu: &Uu, install: Install) -> String {
+/// Plain text is looked up in locales/ as it is.
+fn status_text(uu: &Uu, install: Install) -> Value {
     if let Some((what, _, _)) = &uu.transition {
-        return what.clone();
+        return json!(what);
     }
     if let Some((note, at)) = &uu.note {
         if at.elapsed() < NOTE_SHOWN {
             return note.clone();
         }
     }
-    let version = uu
-        .version
-        .as_deref()
-        .map(|v| format!(" · v{v}"))
-        .unwrap_or_default();
-    match (uu.running(), install) {
-        (true, Install::Package) if !uu.enabled => {
-            format!("Running{version} · off in its settings, so it won't start again")
+    let version = uu.version.as_deref();
+    match (uu.running(), install, version) {
+        (true, Install::Package, Some(v)) if !uu.enabled => t(
+            "Running · v%@ · off in its settings, so it won't start again",
+            [json!(v)],
+        ),
+        (true, Install::Package, None) if !uu.enabled => {
+            json!("Running · off in its settings, so it won't start again")
         }
-        (true, _) => format!("Running{version}"),
-        (false, Install::Package) => "Off".into(),
+        (true, _, Some(v)) => t("Running · v%@", [json!(v)]),
+        (true, _, None) => json!("Running"),
+        (false, Install::Package, _) => json!("Off"),
         // Its monitor restarts the plugin within a minute; if it's off for longer, the
         // monitor isn't running.
-        (false, Install::Installer) => {
-            "Not running. Installed by UU's script, which starts it again by itself; reinstall it from the UU app if it stays off.".into()
+        (false, Install::Installer, _) => {
+            json!("Not running. Installed by UU's script, which starts it again by itself; reinstall it from the UU app if it stays off.")
         }
     }
 }
@@ -410,8 +418,9 @@ fn handle(rpc: &Arc<Rpc>, uu: &mut Uu, cmd: Command, done: &Sender<Done>) {
                 });
                 let failed = match out {
                     Ok(v) if v["code"] == 0 => None,
-                    Ok(v) => Some(format!("its service said exit {}", v["code"])),
-                    Err(e) => Some(e),
+                    Ok(v) => Some(t("its service said exit %@", [v["code"].clone()])),
+                    // gllinkd's own words: as they are.
+                    Err(e) => Some(json!(e)),
                 };
                 if let Some(why) = failed {
                     if on {
@@ -424,9 +433,13 @@ fn handle(rpc: &Arc<Rpc>, uu: &mut Uu, cmd: Command, done: &Sender<Done>) {
                             Duration::from_secs(15),
                         );
                     }
-                    let _ = d.send(Done::Note(format!(
-                        "UU Game Booster didn't {}: {why}",
-                        if on { "start" } else { "stop" }
+                    let _ = d.send(Done::Note(t(
+                        if on {
+                            "UU Game Booster didn't start: %@"
+                        } else {
+                            "UU Game Booster didn't stop: %@"
+                        },
+                        [why],
                     )));
                 }
             });
@@ -446,9 +459,9 @@ fn handle(rpc: &Arc<Rpc>, uu: &mut Uu, cmd: Command, done: &Sender<Done>) {
                     Duration::from_secs(130),
                 );
                 let note = match out {
-                    Ok(v) if v["code"] == 0 => "Restarted.".to_owned(),
-                    Ok(v) => format!("Restarting failed (exit {}).", v["code"]),
-                    Err(e) => format!("Restarting failed: {e}"),
+                    Ok(v) if v["code"] == 0 => json!("Restarted."),
+                    Ok(v) => t("Restarting failed (exit %@).", [v["code"].clone()]),
+                    Err(e) => t("Restarting failed: %@", [json!(e)]),
                 };
                 let _ = d.send(Done::Note(note));
             });
@@ -519,30 +532,48 @@ mod tests {
         assert_eq!(tunnel_bytes(&r), Some((1200, 98000)));
     }
 
+    /// What gllinkd says in English: the template filled.
+    fn en(v: &Value) -> String {
+        match v {
+            Value::String(s) => s.clone(),
+            Value::Object(o) => {
+                let mut out = o["key"].as_str().unwrap().to_owned();
+                for a in o["args"].as_array().unwrap() {
+                    out = out.replacen("%@", &en(a), 1);
+                }
+                out
+            }
+            other => other.to_string(),
+        }
+    }
+
     #[test]
     fn says_what_it_can_and_cant_do() {
         let mut uu = Uu {
             install: Some(Install::Installer),
             ..Uu::default()
         };
-        assert!(status_text(&uu, Install::Installer).starts_with("Not running"));
+        assert!(en(&status_text(&uu, Install::Installer)).starts_with("Not running"));
         uu.process = Some((1, None));
         uu.version = Some("14.12.2".into());
-        assert_eq!(status_text(&uu, Install::Installer), "Running · v14.12.2");
+        assert_eq!(en(&status_text(&uu, Install::Installer)), "Running · v14.12.2");
         uu.install = Some(Install::Package);
-        assert!(status_text(&uu, Install::Package).contains("won't start again"));
+        assert!(en(&status_text(&uu, Install::Package)).contains("won't start again"));
         uu.enabled = true;
-        assert_eq!(status_text(&uu, Install::Package), "Running · v14.12.2");
+        assert_eq!(en(&status_text(&uu, Install::Package)), "Running · v14.12.2");
         uu.process = None;
-        assert_eq!(status_text(&uu, Install::Package), "Off");
+        assert_eq!(en(&status_text(&uu, Install::Package)), "Off");
         uu.note = Some((
-            "UU Game Booster didn't start: exit 1".into(),
+            t(
+                "UU Game Booster didn't start: %@",
+                [t("its service said exit %@", [json!(1)])],
+            ),
             Instant::now(),
         ));
-        assert!(status_text(&uu, Install::Package).contains("didn't start"));
-        uu.note = Some(("old".into(), Instant::now() - NOTE_SHOWN));
-        assert_eq!(status_text(&uu, Install::Package), "Off");
+        assert!(en(&status_text(&uu, Install::Package)).contains("didn't start"));
+        uu.note = Some((json!("old"), Instant::now() - NOTE_SHOWN));
+        assert_eq!(en(&status_text(&uu, Install::Package)), "Off");
         uu.transition = Some(("Restarting…".into(), Instant::now(), None));
-        assert_eq!(status_text(&uu, Install::Package), "Restarting…");
+        assert_eq!(en(&status_text(&uu, Install::Package)), "Restarting…");
     }
 }
